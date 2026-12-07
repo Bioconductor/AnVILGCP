@@ -16,9 +16,12 @@
 ### Significant user-visible changes
 
 * `drs_hub()` gains a `user_project` argument, sent to DRS Hub as
-  `userProject` for requester-pays access. It defaults to the
-  `GOOGLE_PROJECT` environment variable or `gcloud_project()`. AnVIL TDR
-  snapshots with `requireUserProject` enabled fail to resolve without it
+  `userProject` for requester-pays access, e.g., AnVIL TDR snapshots with
+  `requireUserProject` enabled. Billing requires opt-in: no project is sent
+  unless given as `user_project`, the
+  `AnVILGCP.gcs_requester_pays_project` option, or the
+  `GCS_REQUESTER_PAYS_PROJECT` environment variable; requester-pays DRS URLs
+  otherwise fail with an error describing how to opt in
 
 ### Bug fixes and minor improvements
 

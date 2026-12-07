@@ -49,7 +49,45 @@
     as_tibble(lst[lengths(lst) == 1L])
 }
 
-#' @importFrom httr POST add_headers
+## hint added to DRS Hub errors when no project was given; candidate
+## projects are suggested, never used, so billing always needs opt-in
+.drs_user_project_hint <- function() {
+    candidate <- Sys.getenv("GOOGLE_PROJECT")
+    if (!nzchar(candidate))
+        candidate <- tryCatch(
+            as.character(GCPtools::gcloud_project()),
+            error = function(e) ""
+        )
+    if (!length(candidate) || !nzchar(candidate[[1L]]))
+        candidate <- "<google-project-id>"
+    paste0(
+        "DRS HUB resolution; no 'user_project' given. Requester-pays data\n",
+        "  (e.g., AnVIL TDR snapshots with 'requireUserProject') need a\n",
+        "  Google project to bill. To agree to charges, use\n",
+        "    drs_hub(..., user_project = \"", candidate[[1L]], "\")\n",
+        "  or, for the session,\n",
+        "    options(AnVILGCP.gcs_requester_pays_project = \"",
+        candidate[[1L]], "\")\n",
+        "  or set the GCS_REQUESTER_PAYS_PROJECT environment variable"
+    )
+}
+
+## tell the user, once per session and project, which project is billed
+.drs_user_project_notify <- local({
+    notified <- character()
+    function(user_project) {
+        if (user_project %in% notified)
+            return(invisible(FALSE))
+        message(
+            "drs_hub(): requester-pays charges, e.g., for downloads using\n",
+            "  'accessUrl', are billed to Google project '", user_project, "'"
+        )
+        notified <<- c(notified, user_project)
+        invisible(TRUE)
+    }
+})
+
+#' @importFrom httr POST add_headers http_error
 .drs_hub_service <-
     function(drs_url, service_url, fields, token, user_project = NULL)
 {
@@ -59,17 +97,15 @@
     )
     body <- list(fields = fields, url = jsonlite::unbox(drs_url))
     ## requester pays: Google project billed for access to the signed URL;
-    ## only required by TDR snapshots with 'requireUserProject' enabled
-    op <- "DRS HUB resolution"
-    if (!is.null(user_project) && nzchar(user_project))
+    ## only required by TDR snapshots with 'requireUserProject' enabled.
+    ## Sent only when the user explicitly provides it.
+    if (!is.null(user_project))
         body[["userProject"]] <- jsonlite::unbox(user_project)
-    else
-        op <- paste0(
-            op, " (no 'user_project' set; data requiring a Google ",
-            "project for requester pays will fail)"
-        )
     body_json <- jsonlite::toJSON(body)
     response <- POST(service_url, headers, body = body_json, encode="raw")
+    op <- "DRS HUB resolution"
+    if (is.null(user_project) && http_error(response))
+        op <- .drs_user_project_hint()
     avstop_for_status(response, op)
 
     ## add drs field to response
@@ -112,14 +148,36 @@
 #' @param source `character()` DRS URLs (beginning with 'drs://') to resources
 #'   managed by the DRS Hub server (`drs_hub()`).
 #'
-#' @param user_project `character(1)` Google project billed for access to
-#'   requester-pays data, sent to DRS Hub as `userProject`. Resolution fails
-#'   without it for AnVIL TDR snapshots with `requireUserProject` enabled;
-#'   other DRS objects resolve without it. Defaults to the `GOOGLE_PROJECT`
-#'   environment variable (set in Terra workspaces) or, failing that,
-#'   `gcloud_project()`; when neither is available, `userProject` is omitted
-#'   from the request.
+#' @param user_project `character(1)` or `NULL`. Google project billed
+#'   for access to requester-pays data, sent to DRS Hub as `userProject`.
+#'   Providing a project is consent to charges; see the 'Requester pays'
+#'   section. `NULL` or `""` sends no project. Default: the
+#'   `AnVILGCP.gcs_requester_pays_project` option or, when unset, the
+#'   `GCS_REQUESTER_PAYS_PROJECT` environment variable; neither is set
+#'   unless the user sets it.
 #'
+#' @section Requester pays:
+#' Some data, e.g., AnVIL TDR snapshots with `requireUserProject` enabled,
+#' are 'requester pays': access, such as downloads using the returned
+#' `accessUrl`, is billed to a Google project of the requester's choosing.
+#' `drs_hub()` never chooses a project on the user's behalf. By default no
+#' project is sent; DRS URLs to requester-pays data then fail to resolve,
+#' with an error describing how to opt in. Other DRS URLs resolve without a
+#' project.
+#'
+#' To agree to charges, use one of the following, in order of precedence:
+#'
+#' 1. the `user_project` argument, e.g.,
+#'    `drs_hub(urls, user_project = "my-project")`;
+#' 2. the `AnVILGCP.gcs_requester_pays_project` option, e.g.,
+#'    `options(AnVILGCP.gcs_requester_pays_project = "my-project")`;
+#' 3. the `GCS_REQUESTER_PAYS_PROJECT` environment variable, also used by
+#'    `samtools` and other `htslib` tools for requester-pays `gs://` access.
+#'
+#' On Terra, the workspace's Google project (Workspace Dashboard, 'Cloud
+#' Information') is available as `Sys.getenv("GOOGLE_PROJECT")`; it is not
+#' used unless provided as above. The first use of each project in a session
+#' reports the project billed.
 #'
 #' @return `drs_hub()` returns a tbl with the following columns:
 #'
@@ -154,11 +212,21 @@
 #'     drs_nci_crdc(drs_nci)
 #' }
 #' @export
-drs_hub <- function(source = character(), user_project = .drs_user_project()) {
-    stopifnot(
-        is.character(user_project), length(user_project) == 1L,
-        !is.na(user_project)
+drs_hub <- function(
+    source = character(),
+    user_project = getOption(
+        "AnVILGCP.gcs_requester_pays_project",
+        Sys.getenv("GCS_REQUESTER_PAYS_PROJECT")
     )
+) {
+    stopifnot(
+        `'user_project' must be NULL or a character(1) project id` =
+            .isScalarCharacter_or_NULL(user_project, zchar = TRUE)
+    )
+    if (identical(user_project, ""))
+        user_project <- NULL
+    if (!is.null(user_project) && length(source))
+        .drs_user_project_notify(user_project)
     access_token <- GCPtools::gcloud_access_token("drs")
     Map(
         .drs_hub_service,
@@ -172,17 +240,6 @@ drs_hub <- function(source = character(), user_project = .drs_user_project()) {
     ) |>
         do.call(rbind.data.frame, args = _) |>
         .tbl_with_template(.DRS_HUB_TEMPLATE)
-}
-
-## Google project billed for requester-pays DRS access; on Terra this is
-## the workspace's GOOGLE_PROJECT, otherwise fall back to gcloud's project
-.drs_user_project <- function() {
-    project <- Sys.getenv("GOOGLE_PROJECT")
-    if (!nzchar(project))
-        project <- tryCatch(
-            GCPtools::gcloud_project(), error = function(e) ""
-        )
-    project
 }
 
 .hub_service_url <- function(hub = .DRS_HUB) {
