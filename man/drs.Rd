@@ -6,7 +6,11 @@
 \alias{drs_nci_crdc}
 \title{DRS (Data Repository Service) URL management}
 \usage{
-drs_hub(source = character(), user_project = .drs_user_project())
+drs_hub(
+  source = character(),
+  user_project = getOption("AnVILGCP.gcs_requester_pays_project",
+    Sys.getenv("GCS_REQUESTER_PAYS_PROJECT"))
+)
 
 drs_nci_crdc(source = character())
 }
@@ -14,13 +18,13 @@ drs_nci_crdc(source = character())
 \item{source}{\code{character()} DRS URLs (beginning with 'drs://') to resources
 managed by the DRS Hub server (\code{drs_hub()}).}
 
-\item{user_project}{\code{character(1)} Google project billed for access to
-requester-pays data, sent to DRS Hub as \code{userProject}. Resolution fails
-without it for AnVIL TDR snapshots with \code{requireUserProject} enabled;
-other DRS objects resolve without it. Defaults to the \code{GOOGLE_PROJECT}
-environment variable (set in Terra workspaces) or, failing that,
-\code{gcloud_project()}; when neither is available, \code{userProject} is omitted
-from the request.}
+\item{user_project}{\code{character(1)} or \code{NULL}. Google project billed
+for access to requester-pays data, sent to DRS Hub as \code{userProject}.
+Providing a project is consent to charges; see the 'Requester pays'
+section. \code{NULL} or \code{""} sends no project. Default: the
+\code{AnVILGCP.gcs_requester_pays_project} option or, when unset, the
+\code{GCS_REQUESTER_PAYS_PROJECT} environment variable; neither is set
+unless the user sets it.}
 }
 \value{
 \code{drs_hub()} returns a tbl with the following columns:
@@ -45,6 +49,32 @@ bucket location using the DRS Hub API endpoint.
 URLs to their Google bucket location. The DRS Hub API endpoint requires a
 \code{gcloud_access_token()}. The DRS Hub API service is hosted at
 \url{https://drshub.dsde-prod.broadinstitute.org}.
+}
+
+\section{Requester pays}{
+
+Some data, e.g., AnVIL TDR snapshots with \code{requireUserProject} enabled,
+are 'requester pays': access, such as downloads using the returned
+\code{accessUrl}, is billed to a Google project of the requester's choosing.
+\code{drs_hub()} never chooses a project on the user's behalf. By default no
+project is sent; DRS URLs to requester-pays data then fail to resolve,
+with an error describing how to opt in. Other DRS URLs resolve without a
+project.
+
+To agree to charges, use one of the following, in order of precedence:
+\enumerate{
+\item the \code{user_project} argument, e.g.,
+\code{drs_hub(urls, user_project = "my-project")};
+\item the \code{AnVILGCP.gcs_requester_pays_project} option, e.g.,
+\code{options(AnVILGCP.gcs_requester_pays_project = "my-project")};
+\item the \code{GCS_REQUESTER_PAYS_PROJECT} environment variable, also used by
+\code{samtools} and other \code{htslib} tools for requester-pays \verb{gs://} access.
+}
+
+On Terra, the workspace's Google project (Workspace Dashboard, 'Cloud
+Information') is available as \code{Sys.getenv("GOOGLE_PROJECT")}; it is not
+used unless provided as above. The first use of each project in a session
+reports the project billed.
 }
 
 \section{drs_nci_crdc}{

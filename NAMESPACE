@@ -125,6 +125,7 @@ importFrom(httr,
   POST,
   add_headers,
   content,
+  http_error,
   status_code
 )
 importFrom(jsonlite,unbox)
