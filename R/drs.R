@@ -227,7 +227,8 @@ drs_hub <- function(
         user_project <- NULL
     if (!is.null(user_project) && length(source))
         .drs_user_project_notify(user_project)
-    access_token <- GCPtools::gcloud_access_token("drs")
+    ## no token, and so no credentials, needed when there is nothing to resolve
+    access_token <- if (length(source)) GCPtools::gcloud_access_token("drs")
     Map(
         .drs_hub_service,
         source,

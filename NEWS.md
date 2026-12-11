@@ -25,6 +25,9 @@
 
 ### Bug fixes and minor improvements
 
+* `drs_hub()` with no DRS URLs, e.g., `drs_hub()`, returns an empty tibble
+  without requesting a `gcloud` access token, so it works without
+  `gcloud` credentials
 * Remove internal `gcloud` SDK helpers and the `print.gcloud_sdk_result()`
   method duplicated from `GCPtools`, avoiding the 'Registered S3 method
   overwritten' message when both packages are loaded.
