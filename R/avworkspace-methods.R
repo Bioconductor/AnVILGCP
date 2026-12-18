@@ -281,20 +281,22 @@ setMethod("avworkspace_clone",
 #'     `"not found"`.
 #'
 #' @examples
-#' if (has_avworkspace(platform = gcp())) {
+#' ## '.invalid' addresses are never registered with AnVIL, so these
+#' ## examples only warn that the users were not found
+#' if (interactive() && has_avworkspace(platform = gcp())) {
 #'     ## share the current workspace read-only
-#'     avworkspace_share("user@example.org")
+#'     avworkspace_share("user@example.invalid")
 #'
 #'     ## add an owner to every workspace you created and own
 #'     ws <- avworkspaces()
 #'     ws <- ws[
-#'         ws[["createdBy"]] == "me@example.org" &
+#'         ws[["createdBy"]] == "me@example.invalid" &
 #'             ws[["accessLevel"]] %in% c("OWNER", "PROJECT_OWNER"),
 #'     ]
 #'     Map(
 #'         avworkspace_share,
 #'         namespace = ws[["namespace"]], name = ws[["name"]],
-#'         MoreArgs = list(email = "colleague@example.org", access = "OWNER")
+#'         MoreArgs = list(email = "colleague@example.invalid", access = "OWNER")
 #'     )
 #' }
 #'
