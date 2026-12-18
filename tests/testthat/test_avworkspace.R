@@ -87,6 +87,7 @@ test_that("avworkspace_share() validates arguments", {
 test_that("avworkspace_share() sends updates and warns on unknown users", {
     sent <- NULL
     local_mocked_bindings(
+        .avworkspace_signed_in_account = function() character(),
         .avworkspace_acl_update = function(namespace, name, updates, invite) {
             sent <<- list(
                 namespace = namespace, name = name,
@@ -115,6 +116,7 @@ test_that("avworkspace_share() sends updates and warns on unknown users", {
 
 test_that("avworkspace_share() explains permission errors", {
     local_mocked_bindings(
+        .avworkspace_signed_in_account = function() character(),
         .avworkspace_acl_update = function(namespace, name, updates, invite)
             structure(list(), class = "mock_response"),
         avstop_for_status = function(response, op)
@@ -141,6 +143,7 @@ test_that("avworkspace_share() explains permission errors", {
 
 test_that("avworkspace_share() passes other errors through", {
     local_mocked_bindings(
+        .avworkspace_signed_in_account = function() character(),
         .avworkspace_acl_update = function(namespace, name, updates, invite)
             structure(list(), class = "mock_response"),
         avstop_for_status = function(response, op)
@@ -153,4 +156,46 @@ test_that("avworkspace_share() passes other errors through", {
         "HTTP 404"
     )
     expect_false(grepl("granting", conditionMessage(err)))
+})
+
+test_that("avworkspace_share() refuses the signed-in account", {
+    local_mocked_bindings(
+        .avworkspace_signed_in_account = function() "Me@example.org",
+        .avworkspace_acl_update = function(...)
+            stop("request should not be sent")
+    )
+    expect_error(
+        avworkspace_share(
+            c("other@example.org", "me@example.org"), access = "NO ACCESS",
+            namespace = "ns", name = "nm"
+        ),
+        paste0(
+            "cannot change the access of 'me@example.org', the signed-in ",
+            "account.*does not allow changing your own access to ",
+            "workspace 'ns/nm'"
+        )
+    )
+})
+
+test_that("avworkspace_share() explains AnVIL's self-change refusal", {
+    local_mocked_bindings(
+        .avworkspace_signed_in_account = function() character(),
+        .avworkspace_acl_update = function(namespace, name, updates, invite)
+            structure(list(), class = "mock_response"),
+        avstop_for_status = function(response, op)
+            stop(
+                "'avworkspace_share' failed:\n  Bad Request (HTTP 400).",
+                "\n  you may not change your own permissions",
+                call. = FALSE
+            ),
+        status_code = function(response) 400L
+    )
+    err <- expect_error(
+        avworkspace_share(
+            "a@example.org", access = "NO ACCESS",
+            namespace = "ns", name = "nm"
+        ),
+        "own permissions.*does not allow changing your own access"
+    )
+    expect_false(grepl("requires 'OWNER'", conditionMessage(err)))
 })

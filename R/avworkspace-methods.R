@@ -242,6 +242,11 @@ setMethod("avworkspace_clone",
 #'     a request without the required access fails with an error
 #'     describing the access needed.
 #'
+#'     AnVIL does not allow changing your own access, so `email`
+#'     cannot include the account `gcloud` is signed in to. To remove
+#'     yourself from a workspace, e.g., after moving to a new account,
+#'     run `avworkspace_share()` signed in as another owner.
+#'
 #'     Adding an owner does not transfer ownership: existing owners
 #'     keep their access. Use `access = "NO ACCESS"` to remove a user,
 #'     e.g., to remove yourself after adding a new owner. A workspace
@@ -251,7 +256,7 @@ setMethod("avworkspace_clone",
 #'     billing project, which is managed separately.
 #'
 #' @param email `character()` email addresses of the users or groups
-#'     whose access is changed.
+#'     whose access is changed, not including your own.
 #'
 #' @param access `character(1)` access level to grant: one of
 #'     `"READER"` (default), `"WRITER"`, `"OWNER"`, or `"NO ACCESS"`.
@@ -325,6 +330,14 @@ avworkspace_share <- function(
         isScalarCharacter(namespace),
         isScalarCharacter(name)
     )
+    self <- email[tolower(email) %in% tolower(.avworkspace_signed_in_account())]
+    if (length(self))
+        stop(
+            "\n  'avworkspace_share()' cannot change the access of '", self,
+            "', the signed-in account",
+            .avworkspace_share_self_hint(namespace, name),
+            call. = FALSE
+        )
 
     updates <- .avworkspace_acl_updates(email, access, can_share, can_compute)
     response <- .avworkspace_acl_update(namespace, name, updates, invite)
@@ -385,6 +398,12 @@ avworkspace_share <- function(
         error = function(e) {
             if (!status_code(response) %in% c(400L, 403L))
                 stop(e)
+            if (grepl("own permissions", conditionMessage(e), fixed = TRUE))
+                stop(
+                    conditionMessage(e),
+                    .avworkspace_share_self_hint(namespace, name),
+                    call. = FALSE
+                )
             needed <-
                 if (access %in% c("READER", "WRITER")) {
                     "'OWNER' access, or 'Can share' permission,"
@@ -400,6 +419,28 @@ avworkspace_share <- function(
                 call. = FALSE
             )
         }
+    )
+}
+
+## the account 'gcloud' is signed in to, or character() when 'gcloud'
+## is unavailable; AnVIL then reports self-changes itself
+.avworkspace_signed_in_account <-
+    function()
+{
+    tryCatch(
+        as.character(GCPtools::gcloud_account()),
+        error = function(e) character()
+    )
+}
+
+.avworkspace_share_self_hint <-
+    function(namespace, name)
+{
+    paste0(
+        "\n  AnVIL does not allow changing your own access to workspace '",
+        namespace, "/", name, "'",
+        "\n  sign in as another workspace owner (e.g., with",
+        " 'gcloud config set account') or ask one to make the change"
     )
 }
 

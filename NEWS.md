@@ -14,7 +14,9 @@
   unchanged
 * New `avworkspace_share()` grants or revokes workspace access (`READER`,
   `WRITER`, `OWNER`, or `NO ACCESS`) for one or more users or groups; use
-  it with `avworkspaces()` to share many workspaces at once
+  it with `avworkspaces()` to share many workspaces at once. AnVIL does not
+  allow changing your own access, so changes to the signed-in account are
+  refused, with a hint to sign in as another owner
 
 ### Significant user-visible changes
 
