@@ -16,7 +16,7 @@ avworkspace_share(
 }
 \arguments{
 \item{email}{\code{character()} email addresses of the users or groups
-whose access is changed.}
+whose access is changed, not including your own.}
 
 \item{access}{\code{character(1)} access level to grant: one of
 \code{"READER"} (default), \code{"WRITER"}, \code{"OWNER"}, or \code{"NO ACCESS"}.}
@@ -59,7 +59,12 @@ access. Your access level is not checked before the request;
 a request without the required access fails with an error
 describing the access needed.
 
-\if{html}{\out{<div class="sourceCode">}}\preformatted{Adding an owner does not transfer ownership: existing owners
+\if{html}{\out{<div class="sourceCode">}}\preformatted{AnVIL does not allow changing your own access, so `email`
+cannot include the account `gcloud` is signed in to. To remove
+yourself from a workspace, e.g., after moving to a new account,
+run `avworkspace_share()` signed in as another owner.
+
+Adding an owner does not transfer ownership: existing owners
 keep their access. Use `access = "NO ACCESS"` to remove a user,
 e.g., to remove yourself after adding a new owner. A workspace
 always needs at least one owner.
