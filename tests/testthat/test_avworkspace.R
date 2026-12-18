@@ -112,3 +112,45 @@ test_that("avworkspace_share() sends updates and warns on unknown users", {
     expect_length(sent[["updates"]], 2L)
     expect_identical(result[["status"]], c("updated", "not found"))
 })
+
+test_that("avworkspace_share() explains permission errors", {
+    local_mocked_bindings(
+        .avworkspace_acl_update = function(namespace, name, updates, invite)
+            structure(list(), class = "mock_response"),
+        avstop_for_status = function(response, op)
+            stop("'avworkspace_share' failed:\n  Forbidden (HTTP 403).",
+                call. = FALSE),
+        status_code = function(response) 403L
+    )
+    expect_error(
+        avworkspace_share(
+            "a@example.org", access = "OWNER", namespace = "ns", name = "nm"
+        ),
+        paste0(
+            "HTTP 403.*granting 'OWNER' access to workspace 'ns/nm' ",
+            "requires 'OWNER' access\n"
+        )
+    )
+    expect_error(
+        avworkspace_share(
+            "a@example.org", access = "WRITER", namespace = "ns", name = "nm"
+        ),
+        "requires 'OWNER' access, or 'Can share' permission,"
+    )
+})
+
+test_that("avworkspace_share() passes other errors through", {
+    local_mocked_bindings(
+        .avworkspace_acl_update = function(namespace, name, updates, invite)
+            structure(list(), class = "mock_response"),
+        avstop_for_status = function(response, op)
+            stop("'avworkspace_share' failed:\n  Not Found (HTTP 404).",
+                call. = FALSE),
+        status_code = function(response) 404L
+    )
+    err <- expect_error(
+        avworkspace_share("a@example.org", namespace = "ns", name = "nm"),
+        "HTTP 404"
+    )
+    expect_false(grepl("granting", conditionMessage(err)))
+})

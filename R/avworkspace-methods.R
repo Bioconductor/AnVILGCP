@@ -238,7 +238,9 @@ setMethod("avworkspace_clone",
 #'
 #' @details Sharing requires `OWNER` access to the workspace, or
 #'     `canShare` permission when granting `READER` or `WRITER`
-#'     access.
+#'     access. Your access level is not checked before the request;
+#'     a request without the required access fails with an error
+#'     describing the access needed.
 #'
 #'     Adding an owner does not transfer ownership: existing owners
 #'     keep their access. Use `access = "NO ACCESS"` to remove a user,
@@ -324,7 +326,7 @@ avworkspace_share <- function(
 
     updates <- .avworkspace_acl_updates(email, access, can_share, can_compute)
     response <- .avworkspace_acl_update(namespace, name, updates, invite)
-    avstop_for_status(response, "avworkspace_share")
+    .avworkspace_share_stop_for_status(response, namespace, name, access)
 
     result <- .avworkspace_share_status(email, access, content(response))
     not_found <- result[["email"]][result[["status"]] == "not found"]
@@ -368,6 +370,34 @@ avworkspace_share <- function(
         workspaceName = URLencode(name),
         inviteUsersNotFound = invite,
         .__body__ = list(body = updates)
+    )
+}
+
+## permission failures (HTTP 400 or 403) add the access needed to share,
+## rather than checking the caller's access level with another request
+.avworkspace_share_stop_for_status <-
+    function(response, namespace, name, access)
+{
+    tryCatch(
+        avstop_for_status(response, "avworkspace_share"),
+        error = function(e) {
+            if (!status_code(response) %in% c(400L, 403L))
+                stop(e)
+            needed <-
+                if (access %in% c("READER", "WRITER")) {
+                    "'OWNER' access, or 'Can share' permission,"
+                } else {
+                    "'OWNER' access"
+                }
+            stop(
+                conditionMessage(e),
+                "\n  granting '", access, "' access to workspace '",
+                namespace, "/", name, "' requires ", needed,
+                "\n  check your access with 'avworkspaces()' or ask a ",
+                "workspace owner",
+                call. = FALSE
+            )
+        }
     )
 }
 
