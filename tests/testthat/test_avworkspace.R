@@ -1,0 +1,114 @@
+test_that(".avworkspace_acl_updates() builds a JSON array of updates", {
+    updates <- .avworkspace_acl_updates(
+        c("a@example.org", "b@example.org"), "OWNER"
+    )
+    expect_length(updates, 2L)
+    expect_identical(names(updates[[1]]), c("email", "accessLevel"))
+    json <- jsonlite::toJSON(updates)
+    expect_identical(
+        as.character(json),
+        paste0(
+            '[{"email":"a@example.org","accessLevel":"OWNER"},',
+            '{"email":"b@example.org","accessLevel":"OWNER"}]'
+        )
+    )
+
+    updates <- .avworkspace_acl_updates(
+        "a@example.org", "WRITER", can_share = TRUE, can_compute = FALSE
+    )
+    expect_identical(
+        as.character(jsonlite::toJSON(updates)),
+        paste0(
+            '[{"email":"a@example.org","accessLevel":"WRITER",',
+            '"canShare":true,"canCompute":false}]'
+        )
+    )
+})
+
+test_that(".avworkspace_share_status() reports status by email", {
+    content <- list(
+        usersUpdated = list(list(subjectId = "1", accessLevel = "OWNER")),
+        invitesSent = list(list(email = "B@example.org")),
+        invitesUpdated = list(),
+        usersNotFound = list(list(email = "c@example.org"))
+    )
+    email <- c("a@example.org", "b@example.org", "c@example.org")
+    expect_identical(
+        .avworkspace_share_status(email, "OWNER", content),
+        tibble::tibble(
+            email = email,
+            accessLevel = "OWNER",
+            status = c("updated", "invited", "not found")
+        )
+    )
+})
+
+test_that("avworkspace_share() validates arguments", {
+    expect_error(
+        avworkspace_share(character(), namespace = "ns", name = "nm"),
+        "'email' must be a character vector"
+    )
+    expect_error(
+        avworkspace_share(
+            c("a@example.org", "A@example.org"), namespace = "ns", name = "nm"
+        ),
+        "'email' must be a character vector"
+    )
+    expect_error(
+        avworkspace_share(
+            "a@example.org", access = "READER", can_compute = TRUE,
+            namespace = "ns", name = "nm"
+        ),
+        "'can_compute = TRUE' is not allowed"
+    )
+    for (value in list(c(TRUE, FALSE), "yes", NA_integer_, logical())) {
+        expect_error(
+            avworkspace_share(
+                "a@example.org", can_share = value,
+                namespace = "ns", name = "nm"
+            ),
+            "'can_share' must be TRUE, FALSE, or NA"
+        )
+        expect_error(
+            avworkspace_share(
+                "a@example.org", can_compute = value,
+                namespace = "ns", name = "nm"
+            ),
+            "'can_compute' must be TRUE, FALSE, or NA"
+        )
+    }
+    expect_error(
+        avworkspace_share("a@example.org", access = "ADMIN",
+            namespace = "ns", name = "nm"),
+        "'arg' should be one of"
+    )
+})
+
+test_that("avworkspace_share() sends updates and warns on unknown users", {
+    sent <- NULL
+    local_mocked_bindings(
+        .avworkspace_acl_update = function(namespace, name, updates, invite) {
+            sent <<- list(
+                namespace = namespace, name = name,
+                updates = updates, invite = invite
+            )
+            structure(list(), class = "mock_response")
+        },
+        avstop_for_status = function(response, op) invisible(TRUE),
+        content = function(response) list(
+            usersNotFound = list(list(email = "b@example.org"))
+        )
+    )
+    expect_warning(
+        result <- avworkspace_share(
+            c("a@example.org", "b@example.org"), access = "OWNER",
+            namespace = "ns", name = "nm"
+        ),
+        "not registered with AnVIL.*b@example.org"
+    )
+    expect_identical(sent[["namespace"]], "ns")
+    expect_identical(sent[["name"]], "nm")
+    expect_false(sent[["invite"]])
+    expect_length(sent[["updates"]], 2L)
+    expect_identical(result[["status"]], c("updated", "not found"))
+})
