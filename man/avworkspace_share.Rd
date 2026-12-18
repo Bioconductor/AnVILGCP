@@ -55,7 +55,9 @@ share several workspaces at once.
 \details{
 Sharing requires \code{OWNER} access to the workspace, or
 \code{canShare} permission when granting \code{READER} or \code{WRITER}
-access.
+access. Your access level is not checked before the request;
+a request without the required access fails with an error
+describing the access needed.
 
 \if{html}{\out{<div class="sourceCode">}}\preformatted{Adding an owner does not transfer ownership: existing owners
 keep their access. Use `access = "NO ACCESS"` to remove a user,
