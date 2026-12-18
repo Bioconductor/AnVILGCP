@@ -12,6 +12,9 @@
   (`<name>.items` and `<name>.itemsType` columns) or `avtable_paged()` into
   list columns named as in the workspace DATA tab; `avtable()` output is
   unchanged
+* New `avworkspace_share()` grants or revokes workspace access (`READER`,
+  `WRITER`, `OWNER`, or `NO ACCESS`) for one or more users or groups; use
+  it with `avworkspaces()` to share many workspaces at once
 
 ### Significant user-visible changes
 

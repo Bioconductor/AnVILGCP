@@ -224,3 +224,166 @@ setMethod("avworkspace_clone",
         paste(to_namespace, to_name, sep = "/")
     }
 )
+
+# avworkspace_share -------------------------------------------------------
+
+#' @name avworkspace_share
+#'
+#' @title Share an AnVIL workspace with other users
+#'
+#' @description `avworkspace_share()` grants (or revokes) access to a
+#'     workspace for one or more users or groups, as the 'Share' dialog
+#'     in the Terra interface does. Use it with `avworkspaces()` to
+#'     share several workspaces at once.
+#'
+#' @details Sharing requires `OWNER` access to the workspace, or
+#'     `canShare` permission when granting `READER` or `WRITER`
+#'     access.
+#'
+#'     Adding an owner does not transfer ownership: existing owners
+#'     keep their access. Use `access = "NO ACCESS"` to remove a user,
+#'     e.g., to remove yourself after adding a new owner. A workspace
+#'     always needs at least one owner.
+#'
+#'     Workspace access does not include access to the workspace's
+#'     billing project, which is managed separately.
+#'
+#' @param email `character()` email addresses of the users or groups
+#'     whose access is changed.
+#'
+#' @param access `character(1)` access level to grant: one of
+#'     `"READER"` (default), `"WRITER"`, `"OWNER"`, or `"NO ACCESS"`.
+#'
+#' @param can_share `logical(1)` whether `email` can share the
+#'     workspace with others; only meaningful for `READER` and
+#'     `WRITER` access. `NA` (default) uses the AnVIL default, `FALSE`.
+#'
+#' @param can_compute `logical(1)` whether `email` can launch compute
+#'     (e.g., workflows) in the workspace; cannot be `TRUE` for
+#'     `READER` access. `NA` (default) uses the AnVIL default, `FALSE`
+#'     for readers and `TRUE` otherwise.
+#'
+#' @param invite `logical(1)` when `TRUE`, email an invitation to
+#'     addresses not registered with AnVIL. When `FALSE` (default),
+#'     such addresses are reported with a warning and not added.
+#'
+#' @param namespace `character(1)` workspace namespace (billing
+#'     project); default `avworkspace_namespace()`.
+#'
+#' @param name `character(1)` workspace name; default
+#'     `avworkspace_name()`.
+#'
+#' @return `avworkspace_share()` returns a tibble with one row per
+#'     `email`, with columns `email`, `accessLevel`, and `status`, one
+#'     of `"updated"`, `"invited"`, `"invite updated"`, or
+#'     `"not found"`.
+#'
+#' @examples
+#' if (has_avworkspace(platform = gcp())) {
+#'     ## share the current workspace read-only
+#'     avworkspace_share("user@example.org")
+#'
+#'     ## add an owner to every workspace you created and own
+#'     ws <- avworkspaces()
+#'     ws <- ws[
+#'         ws[["createdBy"]] == "me@example.org" &
+#'             ws[["accessLevel"]] %in% c("OWNER", "PROJECT_OWNER"),
+#'     ]
+#'     Map(
+#'         avworkspace_share,
+#'         namespace = ws[["namespace"]], name = ws[["name"]],
+#'         MoreArgs = list(email = "colleague@example.org", access = "OWNER")
+#'     )
+#' }
+#'
+#' @export
+avworkspace_share <- function(
+    email,
+    access = c("READER", "WRITER", "OWNER", "NO ACCESS"),
+    can_share = NA,
+    can_compute = NA,
+    invite = FALSE,
+    namespace = avworkspace_namespace(),
+    name = avworkspace_name()
+) {
+    access <- match.arg(access)
+    stopifnot(
+        `'email' must be a character vector of email addresses` =
+            isCharacter(email) && length(email) > 0L &&
+            !anyDuplicated(tolower(email)),
+        `'can_share' must be TRUE, FALSE, or NA` =
+            isScalarLogical(can_share, na.ok = TRUE),
+        `'can_compute' must be TRUE, FALSE, or NA` =
+            isScalarLogical(can_compute, na.ok = TRUE),
+        `'can_compute = TRUE' is not allowed for 'READER' access` =
+            !(identical(access, "READER") && isTRUE(can_compute)),
+        isScalarLogical(invite),
+        isScalarCharacter(namespace),
+        isScalarCharacter(name)
+    )
+
+    updates <- .avworkspace_acl_updates(email, access, can_share, can_compute)
+    response <- .avworkspace_acl_update(namespace, name, updates, invite)
+    avstop_for_status(response, "avworkspace_share")
+
+    result <- .avworkspace_share_status(email, access, content(response))
+    not_found <- result[["email"]][result[["status"]] == "not found"]
+    if (length(not_found))
+        warning(
+            "\n  not registered with AnVIL and not added to workspace '",
+            namespace, "/", name, "':\n    ",
+            paste(not_found, collapse = "\n    "),
+            "\n  use 'invite = TRUE' to send invitations",
+            call. = FALSE
+        )
+    result
+}
+
+## one ACL update per email; 'canShare' and 'canCompute' are omitted
+## when NA, so AnVIL applies its defaults
+.avworkspace_acl_updates <-
+    function(email, access, can_share = NA, can_compute = NA)
+{
+    lapply(email, function(address) {
+        update <- list(
+            email = unbox(address),
+            accessLevel = unbox(access)
+        )
+        if (!is.na(can_share))
+            update[["canShare"]] <- unbox(can_share)
+        if (!is.na(can_compute))
+            update[["canCompute"]] <- unbox(can_compute)
+        update
+    })
+}
+
+## the request body is a JSON array of updates, so pass it as the
+## named 'body' parameter; an unnamed list is sent as a single object
+.avworkspace_acl_update <-
+    function(namespace, name, updates, invite)
+{
+    checkInstalled("AnVIL")
+    AnVIL::Terra()$updateWorkspaceACL(
+        workspaceNamespace = namespace,
+        workspaceName = URLencode(name),
+        inviteUsersNotFound = invite,
+        .__body__ = list(body = updates)
+    )
+}
+
+## 'usersUpdated' identifies users by subject id rather than email, so
+## emails not reported as invited or not found were updated
+.avworkspace_share_status <-
+    function(email, access, content)
+{
+    emails_in <- function(field) {
+        entries <- content[[field]]
+        tolower(as.character(unlist(lapply(entries, `[[`, "email"))))
+    }
+    key <- tolower(email)
+    status <- rep("updated", length(email))
+    status[key %in% emails_in("invitesUpdated")] <- "invite updated"
+    status[key %in% emails_in("invitesSent")] <- "invited"
+    status[key %in% emails_in("usersNotFound")] <- "not found"
+    tibble(email = email, accessLevel = access, status = status)
+}
