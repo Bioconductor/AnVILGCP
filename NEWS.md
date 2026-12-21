@@ -49,6 +49,8 @@
   ('All entities failed to update. There were 0 errors in total.';
   #8, @smgogarten)
 * `avtable_import_status()` no longer re-queries jobs with status `"Error"`
+* Add a `README.md` generated from the vignette by
+  `inst/scripts/README.Rmd` (#16)
 
 ## Changes in version 1.6.0
 
