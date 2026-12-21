@@ -1,0 +1,39 @@
+---
+output:
+  github_document:
+    html_preview: false
+knit: (function(inputFile, encoding) {
+  rmarkdown::render(inputFile, encoding = encoding, output_dir = "../../") })
+---
+
+```{r, include = FALSE}
+knitr::opts_chunk$set(
+  collapse = TRUE,
+  comment = "#>",
+  cache = TRUE,
+  out.width = "100%"
+)
+## The vignette includes images that live in vignettes/; point the README
+## (rendered to the package root) at them
+options(knitr.graphics.error = FALSE)
+local({
+  hook_plot <- knitr::knit_hooks$get("plot")
+  knitr::knit_hooks$set(plot = function(x, options) {
+    vig <- file.path("vignettes", x)
+    if (!file.exists(x) && file.exists(file.path("../..", vig)))
+      x <- vig
+    hook_plot(x, options)
+  })
+})
+```
+
+```{r,echo=FALSE,eval=FALSE}
+## Generate the ./README.md (relative to base folder)
+rmarkdown::render(input = "inst/scripts/README.Rmd", output_dir = ".")
+```
+
+# AnVILGCP
+
+```{r, child="../../vignettes/AnVILGCPIntroduction.Rmd"}
+
+```
