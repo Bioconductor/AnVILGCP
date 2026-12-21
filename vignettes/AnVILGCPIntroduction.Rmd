@@ -240,8 +240,10 @@ corresponding to a Google Cloud Bucket associated with the
 workspace. These components of the graphical user interface are
 illustrated in the figure below.
 
-```{r workspace-data-image, echo = FALSE, cache = FALSE}
-knitr::include_graphics('AnVIL-Workspace-Data.png')
+```{r workspace-data-image, echo = FALSE, cache = FALSE, eval = TRUE}
+img_path <-
+    if (knitr::opts_knit$get("child")) "man/figures/" else "../man/figures/"
+knitr::include_graphics(paste0(img_path, "AnVIL-Workspace-Data.png"))
 ```
 
 The AnVIL package provides programmatic tools to access different
