@@ -213,7 +213,7 @@ includes ‘’Workspace Data’ and ‘Files’, with ‘Files’ corresponding
 Google Cloud Bucket associated with the workspace. These components of
 the graphical user interface are illustrated in the figure below.
 
-<img src="vignettes/AnVIL-Workspace-Data.png" alt="" width="100%" />
+<img src="man/figures/AnVIL-Workspace-Data.png" alt="" width="100%" />
 
 The AnVIL package provides programmatic tools to access different
 components of the data workspace, as summarized in the following table.
