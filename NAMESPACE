@@ -64,6 +64,7 @@ exportMethods(avworkspace_name)
 exportMethods(avworkspace_namespace)
 exportMethods(avworkspaces)
 exportMethods(has_avworkspace)
+exportMethods(show)
 importClassesFrom(AnVILBase,Platform)
 importFrom(AnVILBase,
   avbackup,
@@ -132,7 +133,8 @@ importFrom(httr,
 importFrom(jsonlite,unbox)
 importFrom(methods,
   is,
-  new
+  new,
+  show
 )
 importFrom(rlang,
   .data,
