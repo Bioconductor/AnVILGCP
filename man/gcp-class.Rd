@@ -5,9 +5,15 @@
 \alias{gcp-class}
 \alias{.gcp}
 \alias{gcp}
+\alias{show,gcp-method}
 \title{GCP platform class}
 \usage{
 gcp()
+
+\S4method{show}{gcp}(object)
+}
+\arguments{
+\item{object}{An object of class \code{gcp}.}
 }
 \value{
 An object of class \code{gcp}.
